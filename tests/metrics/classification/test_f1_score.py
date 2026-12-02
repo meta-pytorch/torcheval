@@ -151,6 +151,20 @@ class TestBinaryF1Score(MetricClassTester):
         ):
             metric.update(torch.rand(11), torch.rand(10))
 
+    def test_invalid_binary_target_preserves_state(self) -> None:
+        metric = BinaryF1Score(threshold=0.5).update(
+            torch.tensor([-2.0, 0.5, 2.0, 0.49]), torch.tensor([0, 1, 0, 1])
+        )
+        torch.testing.assert_close(metric.compute(), torch.tensor(0.5))
+        before = metric.state_dict()
+
+        with self.assertRaisesRegex(ValueError, r"`target`.*0 or 1"):
+            metric.update(torch.tensor([1, 2, 2, 1]), torch.tensor([1, 2, 1, 1]))
+
+        torch.testing.assert_close(metric.state_dict(), before, rtol=0, atol=0)
+        metric.update(torch.tensor([1.0]), torch.tensor([1]))
+        torch.testing.assert_close(metric.compute(), torch.tensor(2 / 3))
+
 
 class TestMulticlassF1Score(MetricClassTester):
     def _test_f1_score_class_with_input(

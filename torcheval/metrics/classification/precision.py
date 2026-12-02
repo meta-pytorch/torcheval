@@ -94,9 +94,9 @@ class MulticlassPrecision(Metric[torch.Tensor]):
             self._add_state("num_label", torch.tensor(0.0, device=self.device))
         else:
             # num_classes has been verified as a positive integer. Add this line to bypass pyre.
-            assert isinstance(num_classes, int), (
-                f"num_classes must be a integer, but got {num_classes}"
-            )
+            assert isinstance(
+                num_classes, int
+            ), f"num_classes must be a integer, but got {num_classes}"
 
             self._add_state(
                 "num_tp",
@@ -207,9 +207,14 @@ class BinaryPrecision(MulticlassPrecision):
         """
         Update states with the ground truth labels and predictions.
 
+        Args:
             input (Tensor): Tensor of the predicted labels/logits/probabilities, with shape of (n_sample, ).
-                   ``torch.where(input < threshold, 0, 1)`` will be used to convert input into predicted labels.
-            target (Tensor): Tensor of ground truth labels with shape of (n_sample,).
+                ``torch.where(input < threshold, 0, 1)`` will be used to convert input into predicted labels.
+            target (Tensor): Tensor of real 0 or 1 ground truth labels with shape of (n_sample,).
+
+        Raises:
+            ValueError: If ``target`` has a complex dtype or contains values other than 0 or 1.
+                Values are checked only when the tensor has stored values.
         """
         input = input.to(self.device)
         target = target.to(self.device)

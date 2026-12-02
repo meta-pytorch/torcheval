@@ -98,9 +98,9 @@ class MulticlassF1Score(Metric[torch.Tensor]):
             )
         else:
             # num_classes has been verified as a positive integer. Add this line to bypass pyre.
-            assert isinstance(num_classes, int), (
-                f"num_classes must be a integer, but got {num_classes}"
-            )
+            assert isinstance(
+                num_classes, int
+            ), f"num_classes must be a integer, but got {num_classes}"
 
             self._add_state(
                 "num_tp",
@@ -214,7 +214,11 @@ class BinaryF1Score(MulticlassF1Score):
         Args:
             input (Tensor): Tensor of label predictions with shape of (n_sample,).
                 ``torch.where(input < threshold, 0, 1)`` will be applied to the input.
-            target (Tensor): Tensor of ground truth labels with shape of (n_sample,).
+            target (Tensor): Tensor of real 0 or 1 ground truth labels with shape of (n_sample,).
+
+        Raises:
+            ValueError: If ``target`` has a complex dtype or contains values other than 0 or 1.
+                Values are checked only when the tensor has stored values.
         """
         input = input.to(self.device)
         target = target.to(self.device)
