@@ -8,6 +8,14 @@
 import torch
 
 
+def _check_binary_target(target: torch.Tensor) -> None:
+    # Meta tensors have no stored values to validate.
+    if target.is_complex() or (
+        not target.is_meta and ((target != 0) & (target != 1)).any()
+    ):
+        raise ValueError("`target` must contain only real 0 or 1 labels.")
+
+
 def _riemann_integral(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
     """Riemann integral approximates the area of each cell with a rectangle positioned at the egde.
     It is conventionally used rather than trapezoid approximation, which uses a rectangle positioned in the
