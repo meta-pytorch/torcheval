@@ -89,19 +89,24 @@ def _perplexity_update(
 
     _perplexity_input_check(input, target, ignore_index)
 
-    probs = input.reshape(-1, input.shape[-1])
-    probs = F.softmax(probs, dim=1)
+    logits = input.reshape(-1, input.shape[-1])
+    dtype = torch.float32 if input.dtype in (torch.float16, torch.bfloat16) else None
+    log_probs = F.log_softmax(logits, dim=1, dtype=dtype)
 
     target = target.reshape(-1)
 
     if ignore_index is not None:
         mask = target.ne(ignore_index)
-        probs = probs[mask]
+        log_probs = log_probs[mask]
         target = target[mask]
 
-    probs = probs[:, target].diagonal()
+    # Index each token's target directly rather than materializing an N x N
+    # tensor and taking its diagonal.
+    target_log_probs = log_probs[
+        torch.arange(target.size(0), device=target.device), target
+    ]
 
-    sum_log_probs = -probs.log().sum()
+    sum_log_probs = -target_log_probs.sum()
     num_total = torch.tensor(target.size(0), device=target.device)
 
     return sum_log_probs, num_total

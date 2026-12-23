@@ -108,3 +108,22 @@ class TestPerplexity(MetricClassTester):
             "Class labels in `target` tensor cannot be larger than vocab_size minus one",
         ):
             metric.update(torch.rand(3, 2, 3), torch.tensor([[4, 2], [1, 0], [100, 0]]))
+
+    def test_perplexity_update_and_merge_with_low_probability_targets(self) -> None:
+        input = torch.tensor([[[0.0, -120.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]])
+        target = torch.tensor([[1, 0, -100, 0]])
+        expected = torch.exp(
+            torch.nn.functional.cross_entropy(
+                input.double().flatten(0, 1), target.flatten(), ignore_index=-100
+            )
+        )
+        first = Perplexity(ignore_index=-100)
+        second = Perplexity(ignore_index=-100)
+        first.update(input[:, :2], target[:, :2])
+        second.update(input[:, 2:], target[:, 2:])
+        first.merge_state([second])
+        torch.testing.assert_close(first.compute(), expected, rtol=1e-5, atol=1e-7)
+        metric = Perplexity(ignore_index=-100)
+        metric.update(input[:, :2], target[:, :2])
+        metric.update(input[:, 2:], target[:, 2:])
+        torch.testing.assert_close(metric.compute(), expected, rtol=1e-5, atol=1e-7)

@@ -46,6 +46,9 @@ class Perplexity(unittest.TestCase):
         torch.testing.assert_close(
             perplexity(input, target, ignore_index=100),
             torch.tensor(3.537154912949, dtype=torch.float64),
+            # The input uses float32 arithmetic despite the float64 return dtype.
+            rtol=1e-6,
+            atol=1e-7,
         )
 
         input = torch.tensor(
@@ -116,3 +119,71 @@ class Perplexity(unittest.TestCase):
                 torch.tensor([[4, 2], [1, 0], [100, 0]]),
                 ignore_index=100,
             )
+
+    def test_perplexity_does_not_underflow_individual_probabilities(self) -> None:
+        # One token has a tiny probability, but the mean NLL is representable.
+        input = torch.tensor([[[0.0, -120.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]])
+        target = torch.tensor([[1, 0, 0, 0]])
+        expected = torch.exp(
+            torch.nn.functional.cross_entropy(
+                input.double().flatten(0, 1), target.flatten()
+            )
+        )
+        torch.testing.assert_close(
+            perplexity(input, target), expected, rtol=1e-5, atol=1e-7
+        )
+
+    def test_perplexity_does_not_underflow_even_with_float64_logits(self) -> None:
+        input = torch.zeros(1, 32, 2, dtype=torch.float64)
+        target = torch.zeros(1, 32, dtype=torch.long)
+        input[0, 0, 0] = -900.0
+        expected = torch.exp(
+            torch.nn.functional.cross_entropy(input.flatten(0, 1), target.flatten())
+        )
+        torch.testing.assert_close(perplexity(input, target), expected)
+
+    def test_perplexity_low_precision_logits(self) -> None:
+        for dtype in (torch.float16, torch.bfloat16):
+            with self.subTest(dtype=dtype):
+                input = torch.tensor([[[0.0, -20.0], [0.0, 0.0]]], dtype=dtype)
+                target = torch.tensor([[1, 0]])
+                expected = torch.exp(
+                    torch.nn.functional.cross_entropy(
+                        input.double().flatten(0, 1), target.flatten()
+                    )
+                )
+                torch.testing.assert_close(
+                    perplexity(input, target), expected, rtol=1e-5, atol=1e-7
+                )
+
+    def test_perplexity_noncontiguous_inputs_and_repeated_targets(self) -> None:
+        generator = torch.Generator().manual_seed(42)
+        input = torch.randn(3, 2, 5, generator=generator).transpose(0, 1)
+        target = torch.tensor([[1, -100, 1], [2, 1, 2]])
+        expected = torch.exp(
+            torch.nn.functional.cross_entropy(
+                input.double().reshape(-1, 5),
+                target.reshape(-1),
+                ignore_index=-100,
+            )
+        )
+        torch.testing.assert_close(
+            perplexity(input, target, ignore_index=-100), expected
+        )
+
+    def test_perplexity_integer_index_compatibility(self) -> None:
+        input = torch.tensor([[[0.2, 0.9, 0.3], [0.1, 0.5, 0.2]]])
+        expected = perplexity(input, torch.tensor([[2, 0]]))
+        for dtype in (torch.int32, torch.int64):
+            with self.subTest(dtype=dtype):
+                torch.testing.assert_close(
+                    perplexity(input, torch.tensor([[2, 0]], dtype=dtype)), expected
+                )
+                # Preserve the existing behavior for valid negative indices.
+                torch.testing.assert_close(
+                    perplexity(input, torch.tensor([[-1, -3]], dtype=dtype)), expected
+                )
+        with self.assertRaises(IndexError):
+            perplexity(input, torch.tensor([[-4, 1]]))
+        with self.assertRaises(ValueError):
+            perplexity(input, torch.tensor([[3, 1]]))
