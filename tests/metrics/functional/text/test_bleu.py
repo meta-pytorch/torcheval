@@ -141,6 +141,14 @@ class TestBleu(unittest.TestCase):
         score = bleu_score(candidate, reference, n_gram, weights)
         self.assertAlmostEqual(score.item(), 0.46403915)
 
+    def test_bleu_zero_weight_for_unmatched_orders(self) -> None:
+        candidate = ["the cat sat down"]
+        reference = ["the cat went outside"]
+        weights = torch.tensor([0.5, 0.5, 0.0, 0.0])
+        score = bleu_score(candidate, reference, n_gram=4, weights=weights)
+        torch.testing.assert_close(score, bleu_score(candidate, reference, n_gram=2))
+        self.assertEqual(bleu_score(candidate, reference, n_gram=4).item(), 0.0)
+
     def test_bleu_incorrect_w_specified(self) -> None:
         candidate = ["the squirrel is eating the nut"]
         reference = [

@@ -132,6 +132,8 @@ def _bleu_score_compute(
         weights = torch.tensor([1 / n_gram] * n_gram, device=input_len.device)
 
     precisions = matches_by_order / possible_matches_by_order
+    # A zero-weight order contributes log(1), even when it has no matches.
+    precisions = precisions.masked_fill(weights == 0, 1.0)
     geometric_mean = torch.exp(torch.sum(weights * torch.log(precisions)))
 
     brevity_penalty = _calc_brevity_penalty(input_len, target_len)

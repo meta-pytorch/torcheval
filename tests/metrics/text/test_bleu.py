@@ -12,6 +12,11 @@ from torcheval.utils.test_utils.metric_class_tester import MetricClassTester
 
 
 class TestBleu(MetricClassTester):
+    def test_bleu_zero_weight_for_unmatched_orders(self) -> None:
+        metric = BLEUScore(n_gram=4, weights=torch.tensor([0.5, 0.5, 0.0, 0.0]))
+        metric.update(["the cat sat down"], ["the cat went outside"])
+        self.assertAlmostEqual(metric.compute().item(), (1 / 6) ** 0.5)
+
     def test_bleu_invalid_update(self) -> None:
         candidates = ["the squirrel is eating the nut"]
         references = [
