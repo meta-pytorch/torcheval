@@ -14,6 +14,7 @@ import torch
 from torcheval.metrics.functional.image.psnr import (
     _psnr_compute,
     _psnr_param_check,
+    _psnr_prepare_inputs,
     _psnr_update,
 )
 from torcheval.metrics.metric import Metric
@@ -79,6 +80,7 @@ class PeakSignalNoiseRatio(Metric[torch.Tensor]):
             input (Tensor): Input image ``(N, C, H, W)``.
             target (Tensor): Target image ``(N, C, H, W)``.
         """
+        input, target = _psnr_prepare_inputs(input, target)
         sum_squared_error, num_observations = _psnr_update(input, target)
 
         self.sum_squared_error = self.sum_squared_error + sum_squared_error

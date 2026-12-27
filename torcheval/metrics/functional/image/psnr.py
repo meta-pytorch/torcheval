@@ -33,6 +33,7 @@ def peak_signal_noise_ratio(
         tensor(19.8767)
     """
     _psnr_param_check(data_range)
+    input, target = _psnr_prepare_inputs(input, target)
 
     if data_range is None:
         data_range_tensor = torch.max(target) - torch.min(target)
@@ -53,19 +54,24 @@ def _psnr_param_check(data_range: float | None) -> None:
             raise ValueError("`data_range` needs to be positive.")
 
 
-def _psnr_input_check(input: torch.Tensor, target: torch.Tensor) -> None:
+def _psnr_prepare_inputs(
+    input: torch.Tensor, target: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor]:
     # Check matching shapes
     if input.shape != target.shape:
         raise ValueError(
             "The `input` and `target` must have the same shape, "
             f"got shapes {input.shape} and {target.shape}."
         )
+    if input.is_floating_point() and target.is_floating_point():
+        return input, target
+    dtype = torch.promote_types(torch.result_type(input, target), torch.float32)
+    return input.to(dtype), target.to(dtype)
 
 
 def _psnr_update(
     input: torch.Tensor, target: torch.Tensor
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    _psnr_input_check(input, target)
     sum_squared_error = torch.sum(torch.pow(input - target, 2))
     num_observations = torch.full((), target.numel(), device=target.device)
     return sum_squared_error, num_observations
