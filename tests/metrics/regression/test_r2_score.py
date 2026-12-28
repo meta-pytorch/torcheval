@@ -16,6 +16,40 @@ from torcheval.utils.test_utils.metric_class_tester import (
 
 
 class TestR2Score(MetricClassTester):
+    def test_r2_score_with_large_common_offset_across_updates_and_merge(self) -> None:
+        target = torch.tensor([10002.0, 10003.0])
+        prediction = torch.tensor([10002.0, 10004.0])
+        expected = torch.tensor(-1.0)
+
+        metric = R2Score().update(prediction[:1], target[:1])
+        metric.update(prediction[1:], target[1:])
+        torch.testing.assert_close(metric.compute(), expected)
+
+        first = R2Score().update(prediction[:1], target[:1])
+        second = R2Score().update(prediction[1:], target[1:])
+        first.merge_state([second])
+        torch.testing.assert_close(first.compute(), expected)
+        torch.testing.assert_close(second.mean_obs, target[1])
+
+        restored = R2Score()
+        restored.load_state_dict(first.state_dict())
+        torch.testing.assert_close(restored.compute(), expected)
+
+    def test_load_legacy_r2_score_state(self) -> None:
+        legacy_state = {
+            "sum_squared_obs": torch.tensor(5.0),
+            "sum_obs": torch.tensor(3.0),
+            "sum_squared_residual": torch.tensor(1.0),
+            "num_obs": torch.tensor(2.0),
+        }
+        metric = R2Score()
+        metric.load_state_dict(legacy_state)
+        torch.testing.assert_close(metric.compute(), torch.tensor(-1.0))
+        self.assertEqual(
+            set(metric.state_dict()),
+            {"sum_squared_deviations", "mean_obs", "sum_squared_residual", "num_obs"},
+        )
+
     def _test_r2_score_class_with_input(
         self,
         input: torch.Tensor,
@@ -41,8 +75,8 @@ class TestR2Score(MetricClassTester):
         self.run_class_implementation_tests(
             metric=R2Score(multioutput=multioutput, num_regressors=num_regressors),
             state_names={
-                "sum_squared_obs",
-                "sum_obs",
+                "sum_squared_deviations",
+                "mean_obs",
                 "sum_squared_residual",
                 "num_obs",
             },
@@ -119,8 +153,8 @@ class TestR2Score(MetricClassTester):
         self.run_class_implementation_tests(
             metric=R2Score(),
             state_names={
-                "sum_squared_obs",
-                "sum_obs",
+                "sum_squared_deviations",
+                "mean_obs",
                 "sum_squared_residual",
                 "num_obs",
             },

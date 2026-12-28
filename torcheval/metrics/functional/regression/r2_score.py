@@ -73,12 +73,11 @@ def r2_score(
     """
 
     _r2_score_param_check(multioutput, num_regressors)
-    sum_squared_obs, sum_obs, sum_squared_residual, num_obs = _r2_score_update(
+    sum_squared_deviations, _, sum_squared_residual, num_obs = _r2_score_update(
         input, target
     )
     return _r2_score_compute(
-        sum_squared_obs,
-        sum_obs,
+        sum_squared_deviations,
         sum_squared_residual,
         num_obs,
         multioutput,
@@ -99,16 +98,19 @@ def _update(
     input: torch.Tensor,
     target: torch.Tensor,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    sum_squared_obs = torch.sum(torch.square(target), dim=0)
-    sum_obs = torch.sum(target, dim=0)
+    observations = target if target.is_floating_point() else target.to(torch.float32)
+    if target.size(0) == 0:
+        mean_obs = torch.sum(observations, dim=0)
+    else:
+        mean_obs = torch.mean(observations, dim=0)
+    sum_squared_deviations = torch.sum(torch.square(observations - mean_obs), dim=0)
     sum_squared_residual = torch.sum(torch.square(target - input), dim=0)
     num_obs = torch.tensor(target.size(0))
-    return sum_squared_obs, sum_obs, sum_squared_residual, num_obs
+    return sum_squared_deviations, mean_obs, sum_squared_residual, num_obs
 
 
 def _r2_score_compute(
-    sum_squared_obs: torch.Tensor,
-    sum_obs: torch.Tensor,
+    sum_squared_deviations: torch.Tensor,
     rss: torch.Tensor,
     num_obs: torch.Tensor,
     multioutput: str,
@@ -124,8 +126,7 @@ def _r2_score_compute(
             f"got num_regressors={num_regressors}, n_samples={num_obs}.",
         )
     return _compute(
-        sum_squared_obs,
-        sum_obs,
+        sum_squared_deviations,
         rss,
         num_obs,
         multioutput,
@@ -135,14 +136,12 @@ def _r2_score_compute(
 
 @torch.jit.script
 def _compute(
-    sum_squared_obs: torch.Tensor,
-    sum_obs: torch.Tensor,
+    tss: torch.Tensor,
     rss: torch.Tensor,
     num_obs: torch.Tensor,
     multioutput: str,
     num_regressors: int,
 ) -> torch.Tensor:
-    tss = sum_squared_obs - torch.square(sum_obs) / num_obs
     # Calculate R2 score when multioutput is equal to raw_values.
     r_squared = 1 - (rss / tss)
     if multioutput == "uniform_average":
