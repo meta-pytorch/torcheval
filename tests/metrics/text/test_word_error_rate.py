@@ -33,6 +33,11 @@ class TestWordErrorRate(MetricClassTester):
             num_total_updates=4,
         )
 
+    def test_tokenized_update(self) -> None:
+        metric = WordErrorRate().update("hello world", "hello world")
+        metric.update([["good", "day"]], [["good", "night"]])
+        torch.testing.assert_close(metric.compute(), torch.tensor(0.25))
+
     def test_word_error_rate_with_invalid_input(self) -> None:
         metric = WordErrorRate()
         with self.assertRaisesRegex(

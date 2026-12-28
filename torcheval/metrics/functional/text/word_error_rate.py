@@ -10,16 +10,20 @@ import torch
 
 @torch.inference_mode()
 def word_error_rate(
-    input: str | list[str],
-    target: str | list[str],
+    input: str | list[str] | list[list[str]],
+    target: str | list[str] | list[list[str]],
 ) -> torch.Tensor:
     """
     Compute the word error rate of the predicted word sequence(s) with the reference word sequence(s).
     Its class version is ``torcheval.metrics.WordErrorRate``.
 
     Args:
-        input (str, List[str]): Predicted word sequence(s) to score as a string or list of strings.
-        target (str, List[str]): Reference word sequence(s) as a string or list of strings.
+        input: A prediction, a batch of predictions, or a batch of token lists.
+        target: References in the same format as ``input``.
+
+    Strings are split on whitespace. A flat list of strings is a batch of
+    utterances. To preserve token boundaries, pass one list of tokens per
+    utterance, even for a single utterance.
 
     Examples:
 
@@ -28,40 +32,56 @@ def word_error_rate(
         >>> input = ["hello world", "welcome to the facebook"]
         >>> target = ["hello metaverse", "welcome to meta"]
         >>> word_error_rate(input, target)
-        tensor(0.6)
+        tensor(0.6000, dtype=torch.float64)
         >>> input = ["this is the prediction", "there is an other sample"]
         >>> target = ["this is the reference", "there is another one"]
         >>> word_error_rate(input, target)
-        tensor(0.5)
+        tensor(0.5000, dtype=torch.float64)
+        >>> word_error_rate([["New York", "City"]], [["New York", "State"]])
+        tensor(0.5000, dtype=torch.float64)
     """
     errors, total = _word_error_rate_update(input, target)
     return _word_error_rate_compute(errors, total)
 
 
 def _word_error_rate_update(
-    input: str | list[str],
-    target: str | list[str],
+    input: str | list[str] | list[list[str]],
+    target: str | list[str] | list[list[str]],
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """
     Update the metric state with edit distance and the length of the reference sequence.
 
     Args:
-        input (str, List[str]): Predicted word sequence(s) to score as a string or list of strings.
-        target (str, List[str]): Reference word sequence(s) as a string or list of strings.
+        input: A prediction, a batch of predictions, or a batch of token lists.
+        target: References in the same format as ``input``.
     """
     _word_error_rate_input_check(input, target)
     if isinstance(input, str):
         input = [input]
     if isinstance(target, str):
         target = [target]
+    tokenized = bool(input) and isinstance(input[0], list)
     errors = torch.tensor(0, dtype=torch.float64)
     total = torch.tensor(0, dtype=torch.float64)
     for ipt, tgt in zip(input, target):
-        ipt_tokens = ipt.split()
-        tgt_tokens = tgt.split()
+        ipt_tokens = _word_tokens(ipt, tokenized)
+        tgt_tokens = _word_tokens(tgt, tokenized)
         errors += _edit_distance(ipt_tokens, tgt_tokens)
         total += len(tgt_tokens)
     return errors, total
+
+
+def _word_tokens(sentence: str | list[str], tokenized: bool) -> list[str]:
+    if not tokenized and isinstance(sentence, str):
+        return sentence.split()
+    if tokenized and isinstance(sentence, list):
+        if not all(isinstance(token, str) for token in sentence):
+            raise ValueError("All tokens must be strings.")
+        return sentence
+    raise ValueError(
+        "input and target must use the same format throughout the batch: "
+        "either strings or lists of tokens."
+    )
 
 
 def _word_error_rate_compute(
@@ -104,8 +124,8 @@ def _edit_distance(
 
 
 def _word_error_rate_input_check(
-    input: str | list[str],
-    target: str | list[str],
+    input: str | list[str] | list[list[str]],
+    target: str | list[str] | list[list[str]],
 ) -> None:
     if (isinstance(input, str) and not isinstance(target, str)) or (
         isinstance(input, list) and not isinstance(target, list)

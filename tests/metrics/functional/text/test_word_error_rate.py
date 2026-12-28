@@ -50,6 +50,26 @@ class TestWordErrorRate(unittest.TestCase):
             torch.tensor(0.5, dtype=torch.float64),
         )
 
+    def test_tokenized_input(self) -> None:
+        # "New York" is one token. Joining and splitting would lose this edit.
+        torch.testing.assert_close(
+            word_error_rate([["New", "York", "City"]], [["New York", "City"]]),
+            torch.tensor(1.0, dtype=torch.float64),
+        )
+        # Count errors across utterances, including an empty prediction.
+        torch.testing.assert_close(
+            word_error_rate([[], ["a", "b"]], [["a"], ["a", "b"]]),
+            torch.tensor(1 / 3, dtype=torch.float64),
+        )
+
+    def test_invalid_tokenized_input(self) -> None:
+        with self.assertRaisesRegex(ValueError, "same format"):
+            word_error_rate([["hello", "world"]], ["hello world"])
+        with self.assertRaisesRegex(ValueError, "same format"):
+            word_error_rate(["hello", ["world"]], ["hello", ["world"]])
+        with self.assertRaisesRegex(ValueError, "tokens must be strings"):
+            word_error_rate([["hello"]], [[1]])
+
     def test_word_error_rate_with_invalid_input(self) -> None:
         with self.assertRaisesRegex(
             ValueError, "input and target should have the same type"
