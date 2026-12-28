@@ -9,6 +9,7 @@
 
 import unittest
 
+import pytest
 import torch
 from sklearn.metrics import roc_auc_score
 from torcheval.metrics import BinaryAUROC, MulticlassAUROC
@@ -115,6 +116,34 @@ class TestBinaryAUROC(MetricClassTester):
 
     def test_auroc_class_base(self) -> None:
         self._test_auroc_class_set(use_fbgemm=False)
+
+    def test_weight_follows_metric_device(self) -> None:
+        # Exercise a device transfer even on CPU-only workers.
+        metric = BinaryAUROC(device=torch.device("meta"))
+        metric.update(
+            torch.tensor([0.1, 0.9]),
+            torch.tensor([0, 1]),
+            weight=torch.tensor([2.0, 1.0]),
+        )
+        self.assertEqual(metric.weights[0].device, metric.device)
+
+    @pytest.mark.gpu_only
+    @unittest.skipUnless(
+        torch.cuda.is_available() or torch.backends.mps.is_available(),
+        "This test needs CUDA or MPS.",
+    )
+    def test_cpu_auroc_with_gpu_weights(self) -> None:
+        device = "cuda" if torch.cuda.is_available() else "mps"
+        metric = BinaryAUROC(device=torch.device("cpu"))
+        metric.update(
+            torch.tensor([0.1, 0.4, 0.35, 0.8], device=device),
+            torch.tensor([0, 0, 1, 1], device=device),
+            weight=torch.tensor([1.0, 3.0, 1.0, 1.0], device=device),
+        )
+        # The lower-scoring positive beats 1/4 of the negative weight.
+        torch.testing.assert_close(
+            metric.compute(), torch.tensor(0.625, dtype=torch.double)
+        )
 
     def test_auroc_class_update_input_shape_different(self) -> None:
         num_classes = 2
