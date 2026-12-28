@@ -197,6 +197,7 @@ class WindowedMeanSquaredError(
     def merge_state(
         self: TWindowedMeanSquaredError, metrics: Iterable[TWindowedMeanSquaredError]
     ) -> TWindowedMeanSquaredError:
+        metrics = tuple(metrics)
         merge_max_num_updates = self.max_num_updates
         for metric in metrics:
             merge_max_num_updates += metric.max_num_updates

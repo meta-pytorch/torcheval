@@ -196,6 +196,7 @@ class WindowedBinaryAUROC(Metric[torch.Tensor]):
             metrics (Iterable[Metric]): metric instances whose states are to be merged.
         """
 
+        metrics = tuple(metrics)
         merge_max_num_samples = self.max_num_samples
         for metric in metrics:
             merge_max_num_samples += metric.max_num_samples
