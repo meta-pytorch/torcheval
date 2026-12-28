@@ -25,24 +25,28 @@ class WordErrorRate(Metric[torch.Tensor]):
     Compute the word error rate of the predicted word sequence(s) with the reference word sequence(s).
     Its functional version is :func:`torcheval.metrics.functional.word_error_rate`.
 
+    Strings are split on whitespace. A flat list of strings is a batch of
+    utterances. To preserve token boundaries, pass one list of tokens per
+    utterance, even for a single utterance.
+
     Examples:
 
         >>> import torch
         >>> from torcheval.metrics import WordErrorRate
 
         >>> metric = WordErrorRate()
-        >>> metric.update(["this is the prediction", "there is an other sample"],
-        ["this is the reference", "there is another one"])
+        >>> _ = metric.update(
+        ...     ["this is the prediction", "there is an other sample"],
+        ...     ["this is the reference", "there is another one"],
+        ... )
         >>> metric.compute()
-        tensor(0.5)
-
-        >>> metric = WordErrorRate()
-        >>> metric.update(["this is the prediction", "there is an other sample"],
-        ["this is the reference", "there is another one"])
-        >>> metric.update(["hello world", "welcome to the facebook"],
-        ["hello metaverse", "welcome to meta"])
+        tensor(0.5000)
+        >>> _ = metric.update(
+        ...     [["hello", "world"], ["welcome", "to", "the", "facebook"]],
+        ...     [["hello", "metaverse"], ["welcome", "to", "meta"]],
+        ... )
         >>> metric.compute()
-        tensor(0.53846)
+        tensor(0.5385)
     """
 
     def __init__(
@@ -60,15 +64,15 @@ class WordErrorRate(Metric[torch.Tensor]):
     # pyre-ignore[14]: `update` overrides method defined in `Metric` inconsistently.
     def update(
         self: TWordErrorRate,
-        input: str | list[str],
-        target: str | list[str],
+        input: str | list[str] | list[list[str]],
+        target: str | list[str] | list[list[str]],
     ) -> TWordErrorRate:
         """
         Update the metric state with edit distance and the length of the reference sequence.
 
         Args:
-            input (str, List[str]): Predicted word sequence(s) to score as a string or list of strings.
-            target (str, List[str]): Reference word sequence(s) as a string or list of strings.
+            input: A prediction, a batch of predictions, or a batch of token lists.
+            target: References in the same format as ``input``.
         """
         errors, total = _word_error_rate_update(input, target)
         self.errors += errors
