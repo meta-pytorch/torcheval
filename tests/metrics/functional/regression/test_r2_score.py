@@ -14,6 +14,33 @@ from torcheval.utils.test_utils.metric_class_tester import BATCH_SIZE
 
 
 class TestR2Score(unittest.TestCase):
+    def test_r2_score_with_large_common_offset(self) -> None:
+        target = torch.tensor([10002.0, 10003.0])
+        for error, expected in ((0.0, 1.0), (1.0, -1.0), (2.0, -7.0)):
+            with self.subTest(error=error):
+                prediction = target.clone()
+                prediction[-1] += error
+                torch.testing.assert_close(
+                    my_r2_score(prediction, target), torch.tensor(expected)
+                )
+
+    def test_r2_score_with_offset_multioutput(self) -> None:
+        target = torch.tensor([[10002.0, 1.0], [10003.0, 3.0]])
+        prediction = target + torch.tensor([[0.0, 0.0], [1.0, 1.0]])
+        torch.testing.assert_close(
+            my_r2_score(prediction, target, multioutput="raw_values"),
+            torch.tensor([-1.0, 0.5]),
+        )
+        torch.testing.assert_close(
+            my_r2_score(prediction, target, multioutput="variance_weighted"),
+            torch.tensor(0.2),
+        )
+
+    def test_r2_score_integer_targets(self) -> None:
+        target = torch.tensor([0, 1, 2, 3])
+        prediction = torch.tensor([0, 2, 1, 3])
+        torch.testing.assert_close(my_r2_score(prediction, target), torch.tensor(0.6))
+
     def _test_r2_score_with_input(
         self,
         input: torch.Tensor,

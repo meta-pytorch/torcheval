@@ -8,7 +8,7 @@
 # pyre-ignore-all-errors[16]: Undefined attribute of metric states.
 
 from collections.abc import Iterable
-from typing import TypeVar
+from typing import Any, TypeVar
 
 import torch
 from torcheval.metrics.functional.regression.r2_score import (
@@ -93,8 +93,8 @@ class R2Score(Metric[torch.Tensor]):
         _r2_score_param_check(multioutput, num_regressors)
         self.multioutput = multioutput
         self.num_regressors = num_regressors
-        self._add_state("sum_squared_obs", torch.tensor(0.0, device=self.device))
-        self._add_state("sum_obs", torch.tensor(0.0, device=self.device))
+        self._add_state("sum_squared_deviations", torch.tensor(0.0, device=self.device))
+        self._add_state("mean_obs", torch.tensor(0.0, device=self.device))
         self._add_state(
             "sum_squared_residual",
             torch.tensor(0.0, device=self.device),
@@ -116,18 +116,24 @@ class R2Score(Metric[torch.Tensor]):
             target (Tensor): Tensor of ground truth values with shape of (n_sample, n_output).
         """
         (
-            sum_squared_obs,
-            sum_obs,
+            sum_squared_deviations,
+            mean_obs,
             sum_squared_residual,
             num_obs,
         ) = _r2_score_update(input, target)
-        if self.sum_squared_obs.ndim == 0 and sum_squared_obs.ndim == 1:
-            self.sum_squared_obs = sum_squared_obs
-            self.sum_obs = sum_obs
+        if num_obs == 0:
+            return self
+        if self.num_obs == 0:
+            self.sum_squared_deviations = sum_squared_deviations
+            self.mean_obs = mean_obs
             self.sum_squared_residual = sum_squared_residual
         else:
-            self.sum_squared_obs += sum_squared_obs
-            self.sum_obs += sum_obs
+            total = self.num_obs + num_obs
+            delta = mean_obs - self.mean_obs
+            self.sum_squared_deviations += (
+                sum_squared_deviations + delta.square() * self.num_obs * num_obs / total
+            )
+            self.mean_obs += delta * num_obs / total
             self.sum_squared_residual += sum_squared_residual
         self.num_obs += num_obs
         return self
@@ -140,8 +146,7 @@ class R2Score(Metric[torch.Tensor]):
         NaN is returned if no calls to ``update()`` are made before ``compute()`` is called.
         """
         return _r2_score_compute(
-            self.sum_squared_obs,
-            self.sum_obs,
+            self.sum_squared_deviations,
             self.sum_squared_residual,
             self.num_obs,
             self.multioutput,
@@ -151,13 +156,48 @@ class R2Score(Metric[torch.Tensor]):
     @torch.inference_mode()
     def merge_state(self: TR2Score, metrics: Iterable[TR2Score]) -> TR2Score:
         for metric in metrics:
-            if self.sum_squared_obs.ndim == 0 and metric.sum_squared_obs.ndim == 1:
-                self.sum_squared_obs = metric.sum_squared_obs.to(self.device)
-                self.sum_obs = metric.sum_obs.to(self.device)
-                self.sum_squared_residual = metric.sum_squared_residual.to(self.device)
+            if metric.num_obs == 0:
+                continue
+            other_count = metric.num_obs.to(self.device)
+            other_mean = metric.mean_obs.to(self.device)
+            if self.num_obs == 0:
+                self.sum_squared_deviations = metric.sum_squared_deviations.to(
+                    self.device
+                ).clone()
+                self.mean_obs = other_mean.clone()
+                self.sum_squared_residual = metric.sum_squared_residual.to(
+                    self.device
+                ).clone()
             else:
-                self.sum_squared_obs += metric.sum_squared_obs.to(self.device)
-                self.sum_obs += metric.sum_obs.to(self.device)
+                total = self.num_obs + other_count
+                delta = other_mean - self.mean_obs
+                self.sum_squared_deviations += (
+                    metric.sum_squared_deviations.to(self.device)
+                    + delta.square() * self.num_obs * other_count / total
+                )
+                self.mean_obs += delta * other_count / total
                 self.sum_squared_residual += metric.sum_squared_residual.to(self.device)
-            self.num_obs += metric.num_obs.to(self.device)
+            self.num_obs += other_count
         return self
+
+    def load_state_dict(
+        self: TR2Score, state_dict: dict[str, Any], strict: bool = True
+    ) -> None:
+        if "sum_squared_obs" in state_dict and "sum_obs" in state_dict:
+            # Checkpoints from earlier versions stored raw moments. Convert them
+            # to centered state so they remain loadable after this change.
+            count = state_dict["num_obs"]
+            mean = state_dict["sum_obs"] / count if count > 0 else state_dict["sum_obs"]
+            deviations = (
+                state_dict["sum_squared_obs"] - state_dict["sum_obs"].square() / count
+                if count > 0
+                else state_dict["sum_squared_obs"]
+            )
+            state_dict = {
+                **state_dict,
+                "mean_obs": mean,
+                "sum_squared_deviations": deviations,
+            }
+            del state_dict["sum_squared_obs"]
+            del state_dict["sum_obs"]
+        super().load_state_dict(state_dict, strict=strict)
