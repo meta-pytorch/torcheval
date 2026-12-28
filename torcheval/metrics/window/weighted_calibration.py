@@ -193,6 +193,7 @@ class WindowedWeightedCalibration(
         Args:
             metrics (Iterable[Metric]): metric instances whose states are to be merged.
         """
+        metrics = tuple(metrics)
         merge_max_num_updates = self.max_num_updates
         for metric in metrics:
             merge_max_num_updates += metric.max_num_updates
