@@ -45,10 +45,17 @@ def _mean_update(
     input: torch.Tensor, weight: float | int | torch.Tensor
 ) -> tuple[torch.Tensor, torch.Tensor]:
     if isinstance(weight, float) or isinstance(weight, int):
-        weighted_sum = weight * torch.sum(input)
+        # The reduction can overflow before the result reaches the metric state.
+        dtype = torch.float32 if input.dtype == torch.float16 else None
+        weighted_sum = weight * torch.sum(input, dtype=dtype)
         weights = torch.tensor(float(weight) * torch.numel(input))
         return weighted_sum, weights
     elif isinstance(weight, torch.Tensor) and input.size() == weight.size():
+        # Widen before the product as well as the two sums.
+        if input.dtype == torch.float16:
+            input = input.float()
+        if weight.dtype == torch.float16:
+            weight = weight.float()
         return torch.sum(weight * input), torch.sum(weight)
     else:
         raise ValueError(
@@ -61,4 +68,10 @@ def _mean_compute(
     input: torch.Tensor, weight: float | int | torch.Tensor
 ) -> torch.Tensor:
     weighted_sum, weights = _mean_update(input, weight)
-    return weighted_sum / weights
+    result = weighted_sum / weights
+    if (
+        isinstance(weight, torch.Tensor)
+        and torch.result_type(input, weight) == torch.float16
+    ):
+        return result.half()
+    return result

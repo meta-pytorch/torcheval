@@ -103,6 +103,20 @@ class TestMean(MetricClassTester):
             num_processes=5,
         )
 
+    def test_mean_float16_batch_partition(self) -> None:
+        batch = torch.ones(32768, dtype=torch.float16)
+        values = torch.cat([batch, batch])
+        expected = torch.tensor(1.0, dtype=torch.float64)
+        for weight, part_weight in [(1.0, 1.0), (values, batch)]:
+            single = Mean().update(values, weight=weight)
+            split = (
+                Mean()
+                .update(batch, weight=part_weight)
+                .update(batch, weight=part_weight)
+            )
+            torch.testing.assert_close(single.compute(), expected)
+            torch.testing.assert_close(split.compute(), expected)
+
     def test_mean_class_update_input_invalid_weight(self) -> None:
         metric = Mean()
         with self.assertRaisesRegex(

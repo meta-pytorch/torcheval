@@ -73,6 +73,17 @@ class TestMean(unittest.TestCase):
                 rtol=1e-5,
             )
 
+    def test_mean_float16_accumulation(self) -> None:
+        values = torch.ones(65536, dtype=torch.float16)
+        torch.testing.assert_close(mean(values), torch.tensor(1.0))
+        torch.testing.assert_close(mean(values, values), values[0])
+        torch.testing.assert_close(mean(values.double(), values), values[0].double())
+
+        # A product can overflow even when there are only two elements.
+        values = torch.tensor([40000, 20000], dtype=torch.float16)
+        weights = torch.tensor([2, 2], dtype=torch.float16)
+        torch.testing.assert_close(mean(values, weights), values.mean())
+
     def test_mean_input_invalid_weight(self) -> None:
         with self.assertRaisesRegex(
             ValueError,
