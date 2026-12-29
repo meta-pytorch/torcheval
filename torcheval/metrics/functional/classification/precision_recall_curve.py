@@ -37,6 +37,14 @@ def binary_precision_recall_curve(
             - recall (Tensor): Tensor of recall result. Its shape is (n_thresholds + 1, )
             - thresholds (Tensor): Tensor of threshold. Its shape is (n_thresholds, )
 
+            ``thresholds`` contains the distinct values of ``input`` in increasing
+            order, and ``precision[i]`` and ``recall[i]`` are the precision and
+            recall when samples with ``input >= thresholds[i]`` are predicted
+            positive. The last precision and recall values are 1.0 and 0.0 and
+            have no corresponding threshold. They ensure that the curve starts on
+            the y-axis, and they are present even when ``target`` has no positive
+            samples.
+
     Examples::
 
         >>> import torch
@@ -112,11 +120,20 @@ def multiclass_precision_recall_curve(
         num_classes (Optional):
             Number of classes. Set to the second dimension of the input if num_classes is None.
 
-    Return:
-        a tuple of (precision: List[torch.Tensor], recall: List[torch.Tensor], thresholds: List[torch.Tensor])
-            precision: List of precision result. Each index indicates the result of a class.
-            recall: List of recall result. Each index indicates the result of a class.
-            thresholds: List of threshold. Each index indicates the result of a class.
+    Returns:
+        Tuple:
+            - precision (List[Tensor]): List of precision result. Each index indicates the result of a class.
+            - recall (List[Tensor]): List of recall result. Each index indicates the result of a class.
+            - thresholds (List[Tensor]): List of threshold. Each index indicates the result of a class.
+
+            For each class ``c``, ``thresholds[c]`` contains the distinct values of
+            ``input[:, c]`` in increasing order, and ``precision[c][i]`` and
+            ``recall[c][i]`` are the precision and recall when samples with
+            ``input[:, c] >= thresholds[c][i]`` are predicted as class ``c``.
+            ``precision[c]`` and ``recall[c]`` have one more element than
+            ``thresholds[c]``: their last values are 1.0 and 0.0 and have no
+            corresponding threshold. They ensure that each curve starts on the
+            y-axis, and they are present even for a class missing from ``target``.
 
     Examples::
 
@@ -265,11 +282,21 @@ def multilabel_precision_recall_curve(
         target (Tensor): Tensor of ground truth labels with shape of (n_samples, n_label).
         num_labels (Optional): Number of labels.
 
-    Return:
-        a tuple of (precision: List[torch.Tensor], recall: List[torch.Tensor], thresholds: List[torch.Tensor])
-            precision: List of precision result. Each index indicates the result of a label.
-            recall: List of recall result. Each index indicates the result of a label.
-            thresholds: List of threshold. Each index indicates the result of a label.
+    Returns:
+        Tuple:
+            - precision (List[Tensor]): List of precision result. Each index indicates the result of a label.
+            - recall (List[Tensor]): List of recall result. Each index indicates the result of a label.
+            - thresholds (List[Tensor]): List of threshold. Each index indicates the result of a label.
+
+            For each label ``j``, ``thresholds[j]`` contains the distinct values of
+            ``input[:, j]`` in increasing order, and ``precision[j][i]`` and
+            ``recall[j][i]`` are the precision and recall when samples with
+            ``input[:, j] >= thresholds[j][i]`` are predicted positive for label
+            ``j``. ``precision[j]`` and ``recall[j]`` have one more element than
+            ``thresholds[j]``: their last values are 1.0 and 0.0 and have no
+            corresponding threshold. They ensure that each curve starts on the
+            y-axis, and they are present even for a label with no positive
+            samples in ``target``.
 
     Examples::
 
