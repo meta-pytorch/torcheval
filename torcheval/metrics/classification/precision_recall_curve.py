@@ -48,9 +48,9 @@ class BinaryPrecisionRecallCurve(
         >>> target = torch.tensor([0, 0, 1, 1])
         >>> metric.update(input, target)
         >>> metric.compute()
-        (tensor([1., 1., 1.]),
-        tensor([1.0000, 0.5000, 0.0000]),
-        tensor([0.7000, 0.8000]))
+        (tensor([0.5000, 0.6667, 1.0000, 1.0000, 1.0000]),
+        tensor([1.0000, 1.0000, 1.0000, 0.5000, 0.0000]),
+        tensor([0.1000, 0.5000, 0.7000, 0.8000]))
     """
 
     def __init__(
@@ -98,6 +98,14 @@ class BinaryPrecisionRecallCurve(
                 - precision (Tensor): Tensor of precision result. Its shape is (n_thresholds + 1, )
                 - recall (Tensor): Tensor of recall result. Its shape is (n_thresholds + 1, )
                 - thresholds (Tensor): Tensor of threshold. Its shape is (n_thresholds, )
+
+                ``thresholds`` contains the distinct values of the inputs passed to
+                ``update`` in increasing order, and ``precision[i]`` and
+                ``recall[i]`` are the precision and recall when samples with
+                ``input >= thresholds[i]`` are predicted positive. The last
+                precision and recall values are 1.0 and 0.0 and have no
+                corresponding threshold. They ensure that the curve starts on the
+                y-axis, and they are present even when no target is positive.
         """
         return _binary_precision_recall_curve_compute(
             torch.cat(self.inputs), torch.cat(self.targets)
@@ -148,17 +156,17 @@ class MulticlassPrecisionRecallCurve(
         >>> metric.update(input, target)
         >>> metric.compute()
         ([tensor([0.2500, 0.0000, 0.0000, 0.0000, 1.0000]),
-        tensor([0.3333, 0.0000, 0.0000, 1.0000]),
-        tensor([0.5000, 0.0000, 1.0000]),
-        tensor([1., 1.])],
+        tensor([0.2500, 0.3333, 0.0000, 0.0000, 1.0000]),
+        tensor([0.2500, 0.3333, 0.5000, 0.0000, 1.0000]),
+        tensor([0.2500, 0.3333, 0.5000, 1.0000, 1.0000])],
         [tensor([1., 0., 0., 0., 0.]),
-        tensor([1., 0., 0., 0.]),
-        tensor([1., 0., 0.]),
-        tensor([1., 0.])],
+        tensor([1., 1., 0., 0., 0.]),
+        tensor([1., 1., 1., 0., 0.]),
+        tensor([1., 1., 1., 1., 0.])],
         [tensor([0.1000, 0.5000, 0.7000, 0.8000]),
-        tensor([0.5000, 0.7000, 0.8000]),
-        tensor([0.7000, 0.8000]),
-        tensor([0.8000])])
+        tensor([0.1000, 0.5000, 0.7000, 0.8000]),
+        tensor([0.1000, 0.5000, 0.7000, 0.8000]),
+        tensor([0.1000, 0.5000, 0.7000, 0.8000])])
     """
 
     def __init__(
@@ -205,11 +213,21 @@ class MulticlassPrecisionRecallCurve(
     ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[torch.Tensor]]:
         """
         Returns:
+            Tuple:
+                - precision (List[Tensor]): List of precision result. Each index indicates the result of a class.
+                - recall (List[Tensor]): List of recall result. Each index indicates the result of a class.
+                - thresholds (List[Tensor]): List of threshold. Each index indicates the result of a class.
 
-            - precision: List of precision result. Each index indicates the result of a class.
-            - recall: List of recall result. Each index indicates the result of a class.
-            - thresholds: List of threshold. Each index indicates the result of a class.
-
+                For each class ``c``, ``thresholds[c]`` contains the distinct
+                class ``c`` scores of the inputs passed to ``update`` in increasing
+                order, and ``precision[c][i]`` and ``recall[c][i]`` are the
+                precision and recall when samples with a class ``c`` score
+                ``>= thresholds[c][i]`` are predicted as class ``c``.
+                ``precision[c]`` and ``recall[c]`` have one more element than
+                ``thresholds[c]``: their last values are 1.0 and 0.0 and have no
+                corresponding threshold. They ensure that each curve starts on the
+                y-axis, and they are present even for a class missing from the
+                targets.
         """
         return _multiclass_precision_recall_curve_compute(
             torch.cat(self.inputs), torch.cat(self.targets), self.num_classes
@@ -313,10 +331,21 @@ class MultilabelPrecisionRecallCurve(
     ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[torch.Tensor]]:
         """
         Returns:
+            Tuple:
+                - precision (List[Tensor]): List of precision result. Each index indicates the result of a label.
+                - recall (List[Tensor]): List of recall result. Each index indicates the result of a label.
+                - thresholds (List[Tensor]): List of threshold. Each index indicates the result of a label.
 
-            - precision: List of precision result. Each index indicates the result of a label.
-            - recall: List of recall result. Each index indicates the result of a label.
-            - thresholds: List of threshold. Each index indicates the result of a label.
+                For each label ``j``, ``thresholds[j]`` contains the distinct
+                label ``j`` scores of the inputs passed to ``update`` in increasing
+                order, and ``precision[j][i]`` and ``recall[j][i]`` are the
+                precision and recall when samples with a label ``j`` score
+                ``>= thresholds[j][i]`` are predicted positive for label ``j``.
+                ``precision[j]`` and ``recall[j]`` have one more element than
+                ``thresholds[j]``: their last values are 1.0 and 0.0 and have no
+                corresponding threshold. They ensure that each curve starts on the
+                y-axis, and they are present even for a label with no positive
+                targets.
         """
         return _multilabel_precision_recall_curve_compute(
             torch.cat(self.inputs), torch.cat(self.targets), self.num_labels
