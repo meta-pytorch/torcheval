@@ -65,6 +65,9 @@ def _psnr_prepare_inputs(
         )
     if input.is_floating_point() and target.is_floating_point():
         return input, target
+    if not input.is_floating_point() and not target.is_floating_point():
+        # Subtract as int64: float32 cannot represent every int32 or int64 value.
+        return input.long(), target.long()
     dtype = torch.promote_types(torch.result_type(input, target), torch.float32)
     return input.to(dtype), target.to(dtype)
 
@@ -72,7 +75,8 @@ def _psnr_prepare_inputs(
 def _psnr_update(
     input: torch.Tensor, target: torch.Tensor
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    sum_squared_error = torch.sum(torch.pow(input - target, 2))
+    # The float exponent keeps squared integer differences from overflowing.
+    sum_squared_error = torch.sum(torch.pow(input - target, 2.0))
     num_observations = torch.full((), target.numel(), device=target.device)
     return sum_squared_error, num_observations
 
@@ -83,6 +87,6 @@ def _psnr_compute(
     data_range: torch.Tensor,
 ) -> torch.Tensor:
     mse = sum_square_error / num_observations
-    psnr = 10 * torch.log10(torch.pow(data_range, 2) / mse)
+    psnr = 10 * torch.log10(torch.pow(data_range, 2.0) / mse)
 
     return psnr
