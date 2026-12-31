@@ -89,6 +89,18 @@ class TestPeakSignalNoiseRatio(MetricClassTester):
         )
         self._test_psnr_skimage_equivelant(input, target, data_range=0.5)
 
+    def test_psnr_with_uint8_images(self) -> None:
+        metric = PeakSignalNoiseRatio(data_range=255.0)
+        target = torch.full((1, 1, 1, 1), 255, dtype=torch.uint8)
+        metric.update(torch.zeros_like(target), target)
+        torch.testing.assert_close(metric.compute(), torch.tensor(0.0))
+
+    def test_psnr_with_int32_images(self) -> None:
+        metric = PeakSignalNoiseRatio(data_range=1.0)
+        target = torch.full((1, 1, 1, 1), 2**24, dtype=torch.int32)
+        metric.update(target + 1, target)
+        torch.testing.assert_close(metric.compute(), torch.tensor(0.0))
+
     def test_psnr_class_invalid_input(self) -> None:
         metric = PeakSignalNoiseRatio()
         with self.assertRaisesRegex(
