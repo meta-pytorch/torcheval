@@ -11,6 +11,7 @@
 import logging
 
 import torch
+from torcheval.metrics.functional.tensor_utils import _check_binary_target
 
 
 @torch.inference_mode()
@@ -30,8 +31,13 @@ def binary_precision(
         input (Tensor): Tensor of label predictions
             It could be the predicted labels, with shape of (n_sample, ).
             ``torch.where(input < threshold, 0, 1)`` will be applied to the input.
-        target (Tensor): Tensor of ground truth labels with shape of (n_sample,).
+        target (Tensor): Tensor of real 0 or 1 ground truth labels with shape of (n_sample,).
         threshold (float, default 0.5): Threshold for converting input into predicted labels for each sample.
+
+    Raises:
+        ValueError: If ``target`` has a complex dtype or contains values other than 0 or 1.
+            Values are checked only when the tensor has stored values.
+
     Examples::
 
         >>> import torch
@@ -246,3 +252,4 @@ def _binary_precision_update_input_check(
         raise ValueError(
             f"target should be a one-dimensional tensor, got shape {target.shape}."
         )
+    _check_binary_target(target)

@@ -10,6 +10,7 @@
 import logging
 
 import torch
+from torcheval.metrics.functional.tensor_utils import _check_binary_target
 
 
 @torch.inference_mode()
@@ -26,9 +27,14 @@ def binary_f1_score(
     Args:
         input (Tensor): Tensor of label predictions with shape of (n_sample,).
             ``torch.where(input < threshold, 0, 1)`` will be applied to the input.
-        target (Tensor): Tensor of ground truth labels with shape of (n_sample,).
+        target (Tensor): Tensor of real 0 or 1 ground truth labels with shape of (n_sample,).
         threshold (float, default 0.5): Threshold for converting input into predicted labels for each sample.
             ``torch.where(input < threshold, 0, 1)`` will be applied to the ``input``.
+
+    Raises:
+        ValueError: If ``target`` has a complex dtype or contains values other than 0 or 1.
+            Values are checked only when the tensor has stored values.
+
     Examples::
 
         >>> import torch
@@ -150,6 +156,7 @@ def _binary_f1_score_update_input_check(
             "The `input` and `target` should have the same dimensions, "
             f"got shapes {input.shape} and {target.shape}."
         )
+    _check_binary_target(target)
 
 
 def _f1_score_update(

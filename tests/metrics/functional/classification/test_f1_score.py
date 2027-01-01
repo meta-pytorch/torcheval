@@ -106,6 +106,51 @@ class TestBinaryF1Score(unittest.TestCase):
         ):
             my_binary_f1_score(torch.rand(11), torch.rand(10))
 
+    def test_binary_target_values(self) -> None:
+        cases = [
+            (torch.tensor([1, 2, 2, 1]), torch.tensor([1, 2, 1, 1])),
+            (torch.tensor([0.0, 1.0]), torch.tensor([2, 1])),
+            (torch.ones(2), torch.tensor([0j, 1 + 0j])),
+            (torch.empty(0), torch.empty(0, dtype=torch.complex64)),
+        ]
+        for bad in (-1, 0.5, float("nan"), float("inf"), -float("inf")):
+            cases.append((torch.ones(3), torch.tensor([0, bad, 1])))
+        for input, target in cases:
+            with self.subTest(target=target):
+                with self.assertRaisesRegex(ValueError, r"`target`.*0 or 1"):
+                    my_binary_f1_score(input, target, threshold=0.5)
+
+    def test_binary_target_compatibility(self) -> None:
+        input = torch.tensor([-2.0, 0.5, 2.0, 0.49])
+        for dtype in (
+            torch.bool,
+            torch.int32,
+            torch.int64,
+            torch.float16,
+            torch.bfloat16,
+            torch.float32,
+            torch.float64,
+        ):
+            with self.subTest(dtype=dtype):
+                target = torch.tensor([0, 1, 0, 1], dtype=dtype)
+                expected_dtype = (
+                    dtype if dtype.is_floating_point else torch.get_default_dtype()
+                )
+                torch.testing.assert_close(
+                    my_binary_f1_score(input, target, threshold=0.5),
+                    torch.tensor(0.5, dtype=expected_dtype),
+                )
+
+        torch.testing.assert_close(
+            my_binary_f1_score(torch.empty(0), torch.empty(0)), torch.tensor(0.0)
+        )
+        torch.testing.assert_close(
+            my_binary_f1_score(
+                torch.tensor([float("nan")]), torch.tensor([1]), threshold=0.5
+            ),
+            torch.tensor(1.0),
+        )
+
 
 class TestMultiClassF1Score(unittest.TestCase):
     def _test_f1_score_with_input(

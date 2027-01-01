@@ -67,6 +67,29 @@ class TestBinaryPrecision(MetricClassTester):
         ):
             metric.update(torch.rand(4, 2), torch.rand(3))
 
+    def test_invalid_binary_target_preserves_state(self) -> None:
+        metric = BinaryPrecision(threshold=0.5).update(
+            torch.tensor([-2.0, 0.5, 2.0, 0.49]), torch.tensor([0, 1, 0, 1])
+        )
+        torch.testing.assert_close(metric.compute(), torch.tensor(0.5))
+        before = metric.state_dict()
+
+        with self.assertRaisesRegex(ValueError, r"`target`.*0 or 1"):
+            metric.update(torch.tensor([1, 2, 2, 1]), torch.tensor([1, 2, 1, 1]))
+
+        torch.testing.assert_close(metric.state_dict(), before, rtol=0, atol=0)
+        metric.update(torch.tensor([1.0]), torch.tensor([1]))
+        torch.testing.assert_close(metric.compute(), torch.tensor(2 / 3))
+
+    def test_binary_target_meta(self) -> None:
+        device = torch.device("meta")
+        metric = BinaryPrecision(device=device)
+        result = metric.update(
+            torch.empty(2, device=device), torch.empty(2, device=device)
+        ).compute()
+        self.assertEqual(result.device, device)
+        self.assertEqual(result.shape, ())
+
 
 class TestMulticlassPrecision(MetricClassTester):
     def _test_precision_class_with_input(
